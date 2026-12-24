@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Lint workflows and shell scripts
+        run: |
+          curl -fsSL https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz -o "$RUNNER_TEMP/actionlint.tar.gz"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint"
+          git ls-files -z '*.sh' | xargs -0 shellcheck
+
+      - name: Test deployment scripts offline
+        run: bash tests/test.sh
+
+      # Exercise the composite metadata, shell, working directory and output mappings too.
+      - name: Install fake cf
+        run: install -D tests/cf.sh fixture/node_modules/.bin/cf
+
+      - uses: ./cf-deploy
+        id: deploy
+        with:
+          working-directory: fixture
+          mode: staging
+          prebuilt: true
+          message: test release
+
+      - uses: ./cf-preview
+        id: preview
+        with:
+          working-directory: fixture
+          shell: bash -e {0}
+          preview-name: test-preview
+          mode: staging
+
+      - name: Check action outputs
+        env:
+          DEPLOY_URL: ${{ steps.deploy.outputs.url }}
+          VERSION: ${{ steps.deploy.outputs.version-id }}
+          PREVIEW_URL: ${{ steps.preview.outputs.url }}
+          PREVIEW_ID: ${{ steps.preview.outputs.preview-id }}
+          DEPLOYMENT_URL: ${{ steps.preview.outputs.deployment-url }}
+        run: |
+          test "$DEPLOY_URL" = https://demo.example.org
+          test "$VERSION" = version-1
+          test "$PREVIEW_URL" = https://preview.example.org
+          test "$PREVIEW_ID" = preview-1
+          test "$DEPLOYMENT_URL" = https://commit.example.org
+          diff -u <(printf '%s\n' deploy --mode=staging --prebuilt '--message=test release' previews deploy --mode=staging --preview-name=test-preview) fixture/args

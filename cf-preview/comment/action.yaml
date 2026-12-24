@@ -1,0 +1,25 @@
+name: Update Cloudflare preview comment
+description: Publish a custom pull request comment after deploying one or more previews.
+
+inputs:
+  preview-id:
+    description: Preview ID identifying the comment across deployments.
+    required: true
+  body:
+    description: Markdown to display on the pull request.
+    required: true
+  github-token:
+    description: GitHub token with pull-requests write permission.
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - if: github.event.pull_request.number
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        PREVIEW_ID: ${{ inputs.preview-id }}
+        SUMMARY: ${{ inputs.body }}
+      run: bash "$GITHUB_ACTION_PATH/comment.sh"
