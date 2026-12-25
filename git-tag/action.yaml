@@ -41,4 +41,4 @@ runs:
         MESSAGE: ${{ inputs.message }}
         RECORD: ${{ inputs.record }}
         LOOKUP: ${{ inputs.lookup }}
-      run: python3 -I "$GITHUB_ACTION_PATH/../github_release.py" tag
+      run: python3 -I "$GITHUB_ACTION_PATH/tag.py"

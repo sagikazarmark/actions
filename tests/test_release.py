@@ -1,6 +1,5 @@
 """Exercise interrupted writes without GitHub or crates.io credentials."""
 
-import hashlib
 import importlib.util
 import json
 import os
@@ -18,7 +17,7 @@ def load(name, file):
     return module
 
 
-github = load("github_release", "github_release.py")
+github = load("tag", "git-tag/tag.py")
 cargo = load("publish", "cargo-publish/publish.py")
 SHA = "1" * 40
 TAG = "v1.2.3"
@@ -62,55 +61,12 @@ class GitHub(Fixture):
             with self.assertRaisesRegex(SystemExit, "Conflicting"):
                 github.ensure_tag(TAG, SHA)
 
-    def test_resume_partial_draft_then_lost_publish_response(self):
-        paths = [self.root / name for name in ("app.tar.gz", "app.sha256")]
-        for path in paths:
-            path.write_bytes(path.name.encode())
-        os.environ.update(FILES="\n".join(map(str, paths)), PRERELEASE="false", GENERATE_NOTES="true")
-        draft = dict(id=17, tag_name=TAG, prerelease=False, draft=True, html_url="https://example.org")
-        releases, assets = [], []
-        writes = []
-
-        def upload(args, check):
-            path = Path(args[4])
-            writes.append(path.name)
-            assets.append(dict(name=path.name, state="uploaded",
-                               digest="sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()))
-            if len(assets) == 1:
-                raise subprocess.CalledProcessError(1, "gh")
-
-        def api(path, method, **data):
-            writes.append(method)
-            if method == "POST":
-                self.assertTrue(data["draft"])
-                releases.append(draft)
-                return draft
-            self.assertEqual(path, "releases/17")
-            draft.update(data)
-            raise subprocess.CalledProcessError(1, "gh")
-
-        self.enterContext(patch.object(github, "read_tag", return_value=(SHA, "", "")))
-        self.enterContext(patch.object(github, "api", side_effect=api))
-        self.enterContext(patch.object(github, "pages",
-                                       side_effect=lambda path: releases if path == "releases" else assets))
-        self.enterContext(patch.object(subprocess, "run", side_effect=upload))
-        for _ in range(2):
-            with self.assertRaises(subprocess.CalledProcessError):
-                github.ensure_release(TAG, SHA)
-        github.ensure_release(TAG, SHA)
-        self.assertIn("id=17", self.out.read_text())
-        assets[0]["digest"] = None
-        with self.assertRaisesRegex(SystemExit, "mismatch"):
-            github.ensure_release(TAG, SHA)
-        self.assertEqual(writes, ["POST", "app.tar.gz", "app.sha256", "PATCH"])
-
     def test_unknown_state_is_not_absence(self):
-        os.environ.update(FILES="", PRERELEASE="false")
-        with patch.object(github, "read_tag", return_value=(SHA, "", "")), \
-                patch.object(github, "pages", side_effect=subprocess.CalledProcessError(1, "gh")), \
+        os.environ.update(LOOKUP="false", MESSAGE="Release", RECORD="")
+        with patch.object(github, "read_tag", side_effect=subprocess.CalledProcessError(1, "gh")), \
                 patch.object(github, "api") as write:
             with self.assertRaises(subprocess.CalledProcessError):
-                github.ensure_release(TAG, SHA)
+                github.ensure_tag(TAG, SHA)
             write.assert_not_called()
 
 

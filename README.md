@@ -64,8 +64,8 @@ For several previews in one comment, leave `comment` off and use the
 
 The caller selects a version, serializes releases and controls permissions.
 Use the same pinned revision of these actions throughout a run. They require
-Python 3.11+, Git and, for GitHub operations, `gh`. The GitHub actions need
-`contents: write` for mutations and do not require a checkout.
+Python 3.11+, Git and, for GitHub operations, `gh`. Tag creation needs
+`contents: write` and does not require a checkout.
 
 1. In a read-only job, check out the **versioned commit** and run
    [`cargo-publish`](cargo-publish/action.yaml) with `mode: verify`,
@@ -83,12 +83,11 @@ Python 3.11+, Git and, for GitHub operations, `gh`. The GitHub actions need
    same inputs and `token`. Already published crates must match the record
    and not be yanked. Cargo orders the remaining uploads. `published` and
    `skipped` are JSON arrays. Allow time for the sparse index to catch up.
-4. [`github-release`](github-release/action.yaml) takes `tag`, `target`,
-   `prerelease` and `generate-notes`. Supply `files` as newline-separated
-   local paths for the **complete** asset set. Use unique, simple filenames.
-   With assets it resumes a matching draft by name and GitHub SHA-256 digest.
-   Without assets it creates the release directly. Conflicting or incomplete
-   remote assets require investigation; nothing is overwritten or deleted.
+4. In a separate job with `contents: write`, use the GitHub CLI directly:
+   `gh release create "$TAG" --verify-tag --generate-notes`. Append any
+   verified asset paths to the command. Retry the whole upload from retained
+   artifacts. If interrupted, check for a leftover draft or an already
+   published release before retrying.
 
 ```yaml
 - id: verify
