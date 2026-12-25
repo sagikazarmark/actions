@@ -60,51 +60,33 @@ For several previews in one comment, leave `comment` off and use the
       Site: ${{ steps.site.outputs.url }}
 ```
 
-## Resumable releases
+## Publish to crates.io
 
-The caller selects a version, serializes releases and controls permissions.
-Use the same pinned revision of these actions throughout a run. They require
-Python 3.11+, Git and, for GitHub operations, `gh`. Tag creation needs
-`contents: write` and does not require a checkout.
-
-1. In a read-only job, check out the **versioned commit** and run
-   [`cargo-publish`](cargo-publish/action.yaml) with `mode: verify`,
-   `version: 1.2.3` and `workspace: true` for a coordinated workspace.
-   Export its `record` output as a job output. This runs a locked Cargo
-   publication dry run and records the SHA-256 of each staged archive.
-2. [`git-tag`](git-tag/action.yaml) takes `tag: v1.2.3`, a full `target`
-   commit SHA, optional `message` and a single-line `record`. It creates an
-   annotated tag or verifies the existing target and supplied annotation.
-   A fresh dispatch can recover `sha` and `record` with `lookup: true`;
-   validate the source against your protected branch before publishing.
-3. Check out the same SHA in the protected publishing job. Pass the original
-   `record` to `cargo-publish` with `mode: check`. If `pending` is not `[]`,
-   obtain a fresh crates.io token and call it with `mode: publish`, the
-   same inputs and `token`. Already published crates must match the record
-   and not be yanked. Cargo orders the remaining uploads. `published` and
-   `skipped` are JSON arrays. Allow time for the sparse index to catch up.
-4. In a separate job with `contents: write`, use the GitHub CLI directly:
-   `gh release create "$TAG" --verify-tag --generate-notes`. Append any
-   verified asset paths to the command. Retry the whole upload from retained
-   artifacts. If interrupted, check for a leftover draft or an already
-   published release before retrying.
+Run `cargo publish --dry-run --locked` (with `--workspace` when needed)
+on the versioned commit before tagging. Push the commit and annotated tag
+with `git push --atomic`. In the publishing job, check out that exact SHA.
 
 ```yaml
-- id: verify
+- id: check
   uses: sagikazarmark/actions/cargo-publish@COMMIT_SHA
   with:
     shell: devenv shell -- bash -e {0}
     workspace: true
     version: ${{ needs.version.outputs.version }}
-    mode: verify
 ```
 
-Cargo publication targets crates.io only. Use `curl`, a pinned Cargo with
-workspace publish support and a clean Git checkout. Package selection uses
-Cargo `publish` and manifest `metadata.release.release` settings, not external
-cargo-release configuration. A package without `workspace: true` must be
-at `working-directory`. All selected crates must share the requested version.
-Keep the verified record, toolchain and lockfiles unchanged on retries.
+If `steps.check.outputs.pending != '[]'`, obtain a fresh crates.io token
+and repeat the step with `mode: publish` and `token`. The action checks
+again, calls `cargo release publish --no-verify` for missing packages only,
+then waits for index visibility. Rerun failed jobs after an interruption.
+An existing non-yanked name/version counts as published; this assumes the
+release workflow controls publication. A failed lookup or yank stops the job.
+
+[`cargo-publish`](cargo-publish/action.yaml) requires Python 3, Git, curl,
+Cargo and cargo-release. Use a clean checkout, the default crates.io registry
+and a shared version. Selection follows Cargo `publish` and manifest release
+settings. Without `workspace: true`, run in the package's `working-directory`.
+Finish in a separate job with `gh release create "$TAG" --verify-tag --generate-notes`.
 
 ## Testing
 
