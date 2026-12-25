@@ -1,0 +1,51 @@
+name: Publish verified crates
+description: Rehearse a crates.io release, or resume only missing uploads against the original SHA-256 record.
+
+inputs:
+  mode:
+    description: verify (build and record), check (read registry) or publish (upload missing crates).
+    default: verify
+  workspace:
+    description: Select all eligible workspace members instead of the current package.
+    default: "false"
+  working-directory:
+    description: Cargo package or workspace root.
+    default: .
+  shell:
+    description: Shell with the pinned Rust toolchain.
+    default: bash
+  version:
+    description: Expected coordinated release version, without v.
+    required: true
+  record:
+    description: Original verify output, required in check and publish modes.
+  token:
+    description: crates.io token, required only for missing uploads in publish mode.
+
+outputs:
+  record:
+    description: Compact JSON binding the commit and version to the public crate SHA-256 digests.
+    value: ${{ steps.crates.outputs.record }}
+  pending:
+    description: JSON array of crates still missing.
+    value: ${{ steps.crates.outputs.pending }}
+  published:
+    description: JSON array of crates published by this invocation.
+    value: ${{ steps.crates.outputs.published }}
+  skipped:
+    description: JSON array of already verified crates.
+    value: ${{ steps.crates.outputs.skipped }}
+
+runs:
+  using: composite
+  steps:
+    - id: crates
+      shell: ${{ inputs.shell }}
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        RELEASE_MODE: ${{ inputs.mode }}
+        RELEASE_WORKSPACE: ${{ inputs.workspace }}
+        RELEASE_VERSION: ${{ inputs.version }}
+        RELEASE_RECORD: ${{ inputs.record }}
+        CARGO_REGISTRY_TOKEN: ${{ inputs.token }}
+      run: python3 -I "$GITHUB_ACTION_PATH/publish.py"
