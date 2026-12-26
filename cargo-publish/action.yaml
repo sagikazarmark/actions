@@ -1,10 +1,7 @@
 name: Publish missing crates
-description: Check crates.io by name and version or publish missing packages with cargo-release.
+description: Check crates.io by name and version and publish only missing packages with cargo-release.
 
 inputs:
-  mode:
-    description: check (read only) or publish (upload missing crates after a successful dry run).
-    default: check
   workspace:
     description: Select all eligible workspace members instead of the current package.
     default: "false"
@@ -18,27 +15,16 @@ inputs:
     description: Expected coordinated release version, without v.
     required: true
   token:
-    description: Optional crates.io token. Publish mode uses Trusted Publishing when omitted.
-
-outputs:
-  pending:
-    description: JSON array of crates still missing.
-    value: ${{ steps.crates.outputs.pending }}
+    description: crates.io token from the authentication step.
+    required: true
 
 runs:
   using: composite
   steps:
-    - name: Authenticate to crates.io
-      if: inputs.mode == 'publish' && inputs.token == ''
-      id: auth
-      uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
-
-    - id: crates
-      shell: ${{ inputs.shell }}
+    - shell: ${{ inputs.shell }}
       working-directory: ${{ inputs.working-directory }}
       env:
-        RELEASE_MODE: ${{ inputs.mode }}
         RELEASE_WORKSPACE: ${{ inputs.workspace }}
         RELEASE_VERSION: ${{ inputs.version }}
-        CARGO_REGISTRY_TOKEN: ${{ inputs.token || steps.auth.outputs.token }}
+        CARGO_REGISTRY_TOKEN: ${{ inputs.token }}
       run: python3 -I "$GITHUB_ACTION_PATH/publish.py"

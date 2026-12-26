@@ -61,32 +61,30 @@ def published(name, version):
 
 def main():
     token = os.environ.pop("CARGO_REGISTRY_TOKEN", None)
-    mode, version = os.environ["RELEASE_MODE"], os.environ["RELEASE_VERSION"]
+    version = os.environ["RELEASE_VERSION"]
     workspace = os.environ["RELEASE_WORKSPACE"].lower()
-    if mode not in ("check", "publish") or workspace not in ("true", "false"):
-        raise SystemExit("Invalid mode or workspace input")
+    if workspace not in ("true", "false"):
+        raise SystemExit("Invalid workspace input")
     if read("git", "status", "--porcelain"):
         raise SystemExit("Expected a clean checkout")
     names = selection(version, workspace == "true")
     missing = [name for name in names if not published(name, version)]
     print(f"{version}: {len(names) - len(missing)}/{len(names)} published; pending: {missing}", flush=True)
-    if mode == "publish" and missing:
-        if not token:
-            raise SystemExit("Missing crates.io token")
-        # cargo-release orders dependencies. Never interpret an arbitrary exit 2 as success.
-        args = ["cargo", "release", "publish", "--allow-branch", "HEAD", "--no-verify", "--execute", "--no-confirm"]
-        for name in missing:
-            args.extend(["-p", name])
-        subprocess.run(args, env=dict(os.environ, CARGO_REGISTRY_TOKEN=token), check=True)
-        for delay in (0, 2, 4, 8, 16, 30):
-            time.sleep(delay)
-            missing = [name for name in missing if not published(name, version)]
-            if not missing:
-                break
-        if missing:
-            raise SystemExit(f"Not visible in index yet: {missing}. Rerun failed jobs.")
-    with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-        print(f"pending={json.dumps(missing)}", file=out)
+    if not missing:
+        return
+    if not token:
+        raise SystemExit("Missing crates.io token")
+    # cargo-release orders dependencies. Never interpret an arbitrary exit 2 as success.
+    args = ["cargo", "release", "publish", "--allow-branch", "HEAD", "--no-verify", "--execute", "--no-confirm"]
+    for name in missing:
+        args.extend(["-p", name])
+    subprocess.run(args, env=dict(os.environ, CARGO_REGISTRY_TOKEN=token), check=True)
+    for delay in (0, 2, 4, 8, 16, 30):
+        time.sleep(delay)
+        missing = [name for name in missing if not published(name, version)]
+        if not missing:
+            return
+    raise SystemExit(f"Not visible in index yet: {missing}. Rerun failed jobs.")
 
 
 if __name__ == "__main__":

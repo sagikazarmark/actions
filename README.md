@@ -68,19 +68,22 @@ with `git push --atomic`. In the publishing job, check out the verified
 commit and grant `id-token: write` for crates.io Trusted Publishing.
 
 ```yaml
+- name: Authenticate to crates.io
+  id: auth
+  uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+
 - name: Publish missing crates
   uses: sagikazarmark/actions/cargo-publish@COMMIT_SHA
   with:
     shell: devenv shell -- bash -e {0}
-    mode: publish
     workspace: true
     version: ${{ needs.version.outputs.version }}
+    token: ${{ steps.auth.outputs.token }}
 ```
 
-Publish mode obtains a short-lived token unless `token` is provided,
-calls `cargo release publish --no-verify` for missing packages only,
-then waits for index visibility. The default `check` mode returns `pending`
-without authenticating or uploading. Rerun failed jobs after an interruption.
+The action checks crates.io, calls `cargo release publish --no-verify`
+for missing packages only, then waits for index visibility. Rerun failed
+jobs after an interruption.
 An existing non-yanked name/version counts as published; this assumes the
 release workflow controls publication. A failed lookup or yank stops the job.
 
