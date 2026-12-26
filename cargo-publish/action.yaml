@@ -18,7 +18,7 @@ inputs:
     description: Expected coordinated release version, without v.
     required: true
   token:
-    description: crates.io token, required only for missing uploads in publish mode.
+    description: Optional crates.io token. Publish mode uses Trusted Publishing when omitted.
 
 outputs:
   pending:
@@ -28,6 +28,11 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Authenticate to crates.io
+      if: inputs.mode == 'publish' && inputs.token == ''
+      id: auth
+      uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+
     - id: crates
       shell: ${{ inputs.shell }}
       working-directory: ${{ inputs.working-directory }}
@@ -35,5 +40,5 @@ runs:
         RELEASE_MODE: ${{ inputs.mode }}
         RELEASE_WORKSPACE: ${{ inputs.workspace }}
         RELEASE_VERSION: ${{ inputs.version }}
-        CARGO_REGISTRY_TOKEN: ${{ inputs.token }}
+        CARGO_REGISTRY_TOKEN: ${{ inputs.token || steps.auth.outputs.token }}
       run: python3 -I "$GITHUB_ACTION_PATH/publish.py"

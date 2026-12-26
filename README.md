@@ -64,21 +64,23 @@ For several previews in one comment, leave `comment` off and use the
 
 Run `cargo publish --dry-run --locked` (with `--workspace` when needed)
 on the versioned commit before tagging. Push the commit and annotated tag
-with `git push --atomic`. In the publishing job, check out that exact SHA.
+with `git push --atomic`. In the publishing job, check out the verified
+commit and grant `id-token: write` for crates.io Trusted Publishing.
 
 ```yaml
-- id: check
+- name: Publish missing crates
   uses: sagikazarmark/actions/cargo-publish@COMMIT_SHA
   with:
     shell: devenv shell -- bash -e {0}
+    mode: publish
     workspace: true
     version: ${{ needs.version.outputs.version }}
 ```
 
-If `steps.check.outputs.pending != '[]'`, obtain a fresh crates.io token
-and repeat the step with `mode: publish` and `token`. The action checks
-again, calls `cargo release publish --no-verify` for missing packages only,
-then waits for index visibility. Rerun failed jobs after an interruption.
+Publish mode obtains a short-lived token unless `token` is provided,
+calls `cargo release publish --no-verify` for missing packages only,
+then waits for index visibility. The default `check` mode returns `pending`
+without authenticating or uploading. Rerun failed jobs after an interruption.
 An existing non-yanked name/version counts as published; this assumes the
 release workflow controls publication. A failed lookup or yank stops the job.
 
